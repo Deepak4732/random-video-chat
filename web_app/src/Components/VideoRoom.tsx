@@ -405,7 +405,7 @@ export default function VideoRoom({ roomId, socket, initiator, onLeave, onNext }
               {showLayoutMenu && (
                 <div className="absolute right-0 top-11 w-48 bg-[#1f232a] border border-zinc-700 rounded-xl shadow-2xl py-1 z-50 text-xs sm:text-sm text-white">
                   <button onClick={() => { setLayoutMode('pip'); setShowLayoutMenu(false); }} className={`w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-zinc-700 ${layoutMode === 'pip' ? 'text-green-400 font-semibold' : 'text-zinc-200'}`}><AppWindow size={16} /> PiP (WhatsApp Swap)</button>
-                  <button onClick={() => { setLayoutMode('ometv'); setShowLayoutMenu(false); }} className={`w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-zinc-700 ${layoutMode === 'ometv' ? 'text-green-400 font-semibold' : 'text-zinc-200'}`}><Monitor size={16} /> OmeTV Style</button>
+                  <button onClick={() => { setLayoutMode('ometv'); setShowLayoutMenu(false); }} className="w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-zinc-700 text-zinc-200"><Monitor size={16} /> OmeTV Style</button>
                   <button onClick={() => { setLayoutMode('monkey'); setShowLayoutMenu(false); }} className={`w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-zinc-700 ${layoutMode === 'monkey' ? 'text-green-400 font-semibold' : 'text-zinc-200'}`}><Layers size={16} /> Monkey Style</button>
                   <button onClick={() => { setLayoutMode('azar'); setShowLayoutMenu(false); }} className={`w-full text-left px-4 py-2 flex items-center gap-2 hover:bg-zinc-700 ${layoutMode === 'azar' ? 'text-green-400 font-semibold' : 'text-zinc-200'}`}><Layout size={16} /> Azar Style</button>
                 </div>
