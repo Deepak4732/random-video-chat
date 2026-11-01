@@ -1,7 +1,6 @@
 'use client'
 
 import Navbar from "@/Components/navbar";
-import Footer from "@/Components/footer"; // Capital 'F' for component
 import { AnimatePresence, motion } from "motion/react";
 import { Loader2, Sparkle, Video } from 'lucide-react';
 import { io } from "socket.io-client";
