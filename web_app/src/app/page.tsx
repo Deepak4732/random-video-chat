@@ -1,57 +1,138 @@
 'use client'
 
 import Navbar from "@/Components/navbar";
+import Footer from "@/Components/footer";
 import { AnimatePresence, motion } from "motion/react";
-import { Loader2, Sparkle, Video } from 'lucide-react';
+import { Loader2, Sparkle, Video, X } from 'lucide-react';
 import { io } from "socket.io-client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import VideoRoom from "@/Components/VideoRoom";
 
-// Socket instance
 const socket = io(process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:5000", {
-  transports: ['websocket']
+  transports: ['websocket', 'polling'],
+  autoConnect: false,
+  reconnection: true,
 });
 
 export default function Home() {
   const [status, setStatus] = useState<'idle' | 'waiting' | 'chatting'>('idle');
   const [roomId, setRoomId] = useState("");
-  const [initiator, setInitiator] = useState(false); // Naya State: Call initiate karne wale ko identify karne ke liye
+  const [initiator, setInitiator] = useState(false);
+  const [isConnected, setIsConnected] = useState(false);
+  const [onlineCount, setOnlineCount] = useState<number | null>(null);
 
-  const startChat = () => {
-    socket.emit('startChat');
-    setStatus('waiting');
+  const nextTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingStartRef = useRef(false);
+  const statusRef = useRef<'idle' | 'waiting' | 'chatting'>('idle');
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
+  const clearNextTimeout = () => {
+    if (nextTimeoutRef.current) {
+      clearTimeout(nextTimeoutRef.current);
+      nextTimeoutRef.current = null;
+    }
   };
 
-  // NAYA: Jab user call cut karna chahe
+  const emitStartChat = () => {
+    if (socket.connected) {
+      pendingStartRef.current = false;
+      socket.emit('startChat');
+    } else {
+      pendingStartRef.current = true;
+      socket.connect();
+    }
+  };
+
+  const startChat = () => {
+    clearNextTimeout();
+    setStatus('waiting');
+    emitStartChat();
+  };
+
+  const handleCancelWaiting = () => {
+    clearNextTimeout();
+    pendingStartRef.current = false;
+    socket.emit('leaveChat', { roomId: "" });
+    setStatus('idle');
+  };
+
   const handleLeave = () => {
-    socket.emit('leaveChat', { roomId }); // roomId bhejna zaruri hai
+    clearNextTimeout();
+    pendingStartRef.current = false;
+    socket.emit('leaveChat', { roomId });
     setStatus('idle');
     setRoomId("");
   };
 
-  // NAYA: Jab user next partner se connect karna chahe
   const handleNext = () => {
-    socket.emit('leaveChat', { roomId }); // roomId bhejna zaruri hai
+    clearNextTimeout();
+    socket.emit('leaveChat', { roomId });
     setStatus('waiting');
     setRoomId("");
-    
-    // 500ms ka delay taaki purana camera aur connection theek se close ho jaye
-    setTimeout(() => {
-      socket.emit('startChat'); 
-    }, 500); 
+
+    // 400ms delay taaki purana camera aur WebRTC connection cleanly close ho jaye
+    nextTimeoutRef.current = setTimeout(() => {
+      if (statusRef.current === 'waiting') {
+        emitStartChat();
+      }
+    }, 400);
   };
 
   useEffect(() => {
-    // Backend se 'matched' event aayega jisme initiator bhi milega
-    socket.on('matched', ({ roomId, initiator }: { roomId: string; partner: string; initiator: boolean }) => {
-      console.log("Matched! Room:", roomId, "Initiator:", initiator);
+    const handleConnect = () => {
+      setIsConnected(true);
+      if (pendingStartRef.current && statusRef.current === 'waiting') {
+        pendingStartRef.current = false;
+        socket.emit('startChat');
+      }
+    };
+
+    const handleDisconnect = () => {
+      setIsConnected(false);
+      if (statusRef.current === 'waiting') {
+        pendingStartRef.current = true;
+      }
+    };
+
+    const handleMatched = ({
+      roomId,
+      initiator,
+    }: {
+      roomId: string;
+      partner: string;
+      initiator: boolean;
+    }) => {
+      clearNextTimeout();
+      pendingStartRef.current = false;
       setRoomId(roomId);
       setInitiator(initiator);
       setStatus('chatting');
-    });
+    };
+
+    const handleOnlineCount = (count: number) => {
+      setOnlineCount(count);
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('matched', handleMatched);
+    socket.on('online-count', handleOnlineCount);
+
+    if (!socket.connected) {
+      socket.connect();
+    } else {
+      setIsConnected(true);
+    }
 
     return () => {
-      socket.off('matched');
+      clearNextTimeout();
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('matched', handleMatched);
+      socket.off('online-count', handleOnlineCount);
     };
   }, []);
 
@@ -80,11 +161,23 @@ export default function Home() {
                 Incognito
               </div>
 
-              <p className="text-zinc-400 max-w-md mb-8 text-sm sm:text-base">
+              <p className="text-zinc-400 max-w-md mb-6 text-sm sm:text-base">
                 Anonymous video conversations with strangers worldwide.
                 <br />
                 No sign-up. No identity. Just pure connection.
               </p>
+
+              {/* Live Server / Online Users Status */}
+              <div className="mb-8 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs text-zinc-300">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400 animate-pulse'
+                  }`}
+                />
+                {isConnected
+                  ? `${onlineCount ?? 1} ${onlineCount === 1 ? 'person' : 'people'} online`
+                  : 'Connecting to server...'}
+              </div>
 
               <motion.button
                 whileHover={{ scale: 1.09 }}
@@ -117,10 +210,19 @@ export default function Home() {
               <motion.p
                 animate={{ opacity: [0.3, 1, 0.3] }}
                 transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-                className="text-zinc-400 max-w-md mb-8 text-sm sm:text-base mt-6"
+                className="text-zinc-300 max-w-md mb-2 text-sm sm:text-base mt-6"
               >
-                Waiting for a stranger to join...
+                {isConnected
+                  ? 'Waiting for a stranger to join...'
+                  : 'Waking up server, please wait a moment...'}
               </motion.p>
+
+              <button
+                onClick={handleCancelWaiting}
+                className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-sm text-zinc-200 transition-colors cursor-pointer"
+              >
+                <X size={16} /> Cancel
+              </button>
             </motion.div>
           )}
 
@@ -132,19 +234,19 @@ export default function Home() {
               exit={{ opacity: 0 }}
               className="relative z-10 flex flex-col items-center justify-center min-h-screen p-4"
             >
-              {/* onLeave aur onNext yahan pass karna zaruri hai */}
-              <VideoRoom 
-                roomId={roomId} 
-                socket={socket} 
-                initiator={initiator} 
-                onLeave={handleLeave} 
-                onNext={handleNext} 
+              <VideoRoom
+                key={roomId}
+                roomId={roomId}
+                socket={socket}
+                initiator={initiator}
+                onLeave={handleLeave}
+                onNext={handleNext}
               />
             </motion.div>
           )}
         </AnimatePresence>
       </main>
-      <footer />
+      {status !== 'chatting' && <Footer />}
     </>
   );
 }
